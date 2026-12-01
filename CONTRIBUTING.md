@@ -38,7 +38,7 @@ The two entrypoints should match after accounting for provider names and skill v
 have the same file layout; `assets/worker-contract.md`, `assets/result.schema.json`,
 `references/runner.md` must be byte-identical. The `scripts/run_worker.py` copies must match
 except for their package-specific `SKILL_VERSION` constants. Keep the `scripts/jobs.py`,
-`scripts/launch_profiles.py`, and `references/jobs.md` copies identical.
+`scripts/launch_profiles.py`, `scripts/models.py`, and `references/jobs.md` copies identical.
 Keep the job journal format independent from the worker-result protocol and skill version.
 Exercise interruption, concurrency and uncertain-result behavior when changing job supervision.
 Keep shared policies
