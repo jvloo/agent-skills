@@ -9,6 +9,24 @@ has been published yet; future releases will use [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### use-claude 0.3.0 / use-codex 0.3.0 (prepared, not released)
+
+#### Added
+
+- Model specs by tier: `--model auto:<tier>` resolves to the newest available model in that tier
+  (Codex account model cache; Claude aliases plus a supplied list) before launch.
+- Same-tier fallback in the runner on model-access errors only, bounded by `--max-fallbacks`
+  (default 2), never across tiers and never on task failures. `run.json` records
+  `requested_model`, `resolved_model`, `fallbacks` and `explicit_model_replaced`.
+- Jobs accept `auto:<tier>` and pin the resolved ID in the job record for every resume.
+- `--check-cli-version` reports `cli_outdated` against the latest npm release; `--auto-upgrade`
+  upgrades only on that opt-in, before launch. Version lookup failures never block a run.
+
+#### Changed
+
+- Model selection routes by tier and documents resolve, fallback order and the no-cross-tier rule;
+  dated model IDs move to the model evidence as examples. Invocation safety adds the CLI version check.
+
 ### use-claude 0.2.1 / use-codex 0.2.1 (prepared, not released)
 
 #### Changed

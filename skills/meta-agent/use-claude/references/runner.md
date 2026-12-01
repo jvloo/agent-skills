@@ -30,12 +30,30 @@ private prompt file. The helper passes those bytes directly to the worker's stdi
 the prompt nor the argument array becomes shell command text. The output directory must
 not exist, and its parent must already exist. Use an absolute path outside tracked files.
 
-Use `--help` for the full interface. Optional `--cli-version`, `--model`, and `--effort`
-record supervisor-supplied launch metadata; they do not set CLI flags or establish effective
-settings. Confirm the actual provider and model through the worker's supported outputs.
+Use `--help` for the full interface. Optional `--cli-version` and `--effort` record
+supervisor-supplied launch metadata. `--model` is metadata unless the argv carries the same value
+once in its model flag; then the helper resolves it and owns that one value. An `auto:<tier>` spec
+pins the newest available model in the tier; an exact ID is launched as given. On a model-access
+error only, the helper retries once per older model in the same tier (`--max-fallbacks`, default 2),
+resending the same prompt within the original deadline. It never changes tier and never retries
+a task failure. Codex availability comes from the CLI's account model cache (`--models-cache`);
+Claude uses its aliases plus `--available-models`. A known-unsupported effort steps down to the
+nearest supported level and is reported as `effort_change`. Confirm the actual provider and model
+through the worker's supported outputs.
+
+`run.json` records `requested_model`, `resolved_model`, `fallbacks` (`model`, `reason`), the catalog
+source and staleness, and `explicit_model_replaced`. When that is true, report the replacement to
+the user: an exact requested model was not the one that ran. Failed attempts keep their logs as
+`stdout.<model>.txt` and `stderr.<model>.txt`.
+
+`--check-cli-version` compares the installed CLI with the latest npm release and reports
+`cli_version_check.cli_outdated`; `null` means unknown, and a network or npm failure never blocks
+the run. `--auto-upgrade` installs the latest release globally before launch, only when outdated
+and only on this explicit opt-in. Never upgrade while a worker runs.
 
 For a resumed turn, put the exact captured session ID and reverified restrictions in the
-provider argv. The helper does not choose sessions, persistence, writable roots, or retries.
+provider argv, with the previous `resolved_model` as an exact ID. The helper does not choose
+sessions, persistence, writable roots, or retries beyond model-access fallback.
 Do not use `--last` to substitute for the intended session ID.
 
 ## Results and supervision

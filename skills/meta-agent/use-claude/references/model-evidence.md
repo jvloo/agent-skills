@@ -31,6 +31,15 @@ Sources below were accessed on the snapshot date; publication dates are included
 | [Armin Ronacher, Better Models: Worse Tools](https://lucumr.pocoo.org/2026/7/4/better-models-worse-tools/), 2026-07-04 | Reported malformed Pi edit-tool calls with Opus 4.8 and Sonnet 5, and investigated the interaction with the tool schema. | Inspect the actual failure and tool contract before increasing model capability or effort. This is a harness-specific report, not a general ranking of those models or evidence of the same failure in Claude Code. |
 | [Simon Willison, interview with Cat and Thariq](https://simonwillison.net/2026/Jul/21/cat-and-thariq/), 2026-07-21 | The Claude Code team described model-specific prompt changes and said it lacked measured evidence that a stronger parent could compensate for Haiku through a better child prompt. | Validate a child's assigned work independently and avoid assuming clever delegation replaces capability. This is a firsthand team interview, not an independent comparative benchmark. |
 
+## Tier examples
+
+Full IDs that [model selection](model-selection.md) tiers can resolve to; examples, not launch
+values. Supply the verified list for the account through `--available-models`.
+
+| Date | Fable | Opus | Sonnet | Haiku |
+|---|---|---|---|---|
+| 2026-12-01 (naming examples) | `claude-fable-5-2` | `claude-opus-5-5` | `claude-sonnet-5-5` | `claude-haiku-5-5` |
+
 ## Local compatibility evidence and limits
 
 The review inspected `Claude Code 2.1.263` version and help without generation. Help exposed

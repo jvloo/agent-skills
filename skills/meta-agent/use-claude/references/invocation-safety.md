@@ -52,6 +52,17 @@ remote validity or model entitlement. If no non-generating validity check exists
 limitation; the first authorized, bounded task call may establish remote access. Do not add a
 separate paid probe. Stop on an authentication error instead of retrying indefinitely.
 
+## CLI version
+
+Compare `claude --version` with `npm view @anthropic-ai/claude-code version` when a model is unexpectedly unavailable
+or the installed version is unknown. The runner's `--check-cli-version` reports `cli_outdated`.
+A network or npm failure leaves the result unknown and does not block the run. An outdated CLI
+can lack newer models even when the account has access.
+
+Upgrade only with an explicit opt-in (`--auto-upgrade`, or the user's request): it changes a
+global install. Upgrade before dispatch, never while a worker runs, then recheck the version,
+help, and authentication evidence that depends on it.
+
 ## Workspace and controls
 
 Print mode skips the workspace-trust dialog and can silently ignore invalid settings. Inspect
