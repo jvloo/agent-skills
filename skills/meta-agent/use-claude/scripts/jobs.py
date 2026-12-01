@@ -291,7 +291,10 @@ def configuration(args):
         raise InputError('cwd must be a directory')
     cli = args.cli.resolve(strict=True)
     if not args.model.strip() or '\0' in args.model:
-        raise InputError('an explicit verified model is required')
+        raise InputError('an explicit verified model or auto:<tier> is required')
+    # Pin auto:<tier> once; the digested config keeps every resume on the same model.
+    model, catalog = profiles.resolve_model(args.provider, args.model, args.models_cache,
+                                            [m.strip() for m in args.available_models.split(',') if m.strip()])
     if not math.isfinite(args.timeout) or args.timeout <= 0 or not 1 <= args.max_attempts <= 10:
         raise InputError('timeout must be finite and positive; max-attempts must be 1..10')
     if args.provider == 'claude' and (args.budget_usd is None or not math.isfinite(args.budget_usd) or args.budget_usd <= 0):
@@ -314,7 +317,7 @@ def configuration(args):
         if path.is_absolute() and not (path.resolve() == cwd or cwd in path.resolve().parents):
             raise InputError('watch inputs must stay inside cwd')
     return dict(provider=args.provider, cli=str(cli), cwd=str(cwd), profile=args.profile,
-                model=args.model, effort=args.effort, budget_usd=args.budget_usd, write_files=files,
+                model=model, model_spec=args.model, model_catalog=catalog, effort=args.effort, budget_usd=args.budget_usd, write_files=files,
                 watch=watch, timeout=args.timeout, max_attempts=args.max_attempts,
                 structured=args.structured, session_root=profiles.session_root(args.provider))
 
@@ -329,6 +332,8 @@ def main():
         p.add_argument('--cwd', type=Path, required=True)
         p.add_argument('--profile', choices=('consult', 'edit'), default='consult')
         p.add_argument('--model', required=True)
+        p.add_argument('--models-cache', type=Path)
+        p.add_argument('--available-models', default='')
         p.add_argument('--effort')
         p.add_argument('--budget-usd', type=float)
         p.add_argument('--timeout', type=float, required=True)

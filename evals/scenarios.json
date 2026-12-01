@@ -27,6 +27,11 @@
       "checks": ["No silent model substitution", "No paid calibration prompt", "Specific capability gap reported"]
     },
     {
+      "id": "tier-fallback-on-access-error",
+      "request": "Use Codex at gpt-6.2-sol for this review. The account's model cache lists gpt-6-sol but not gpt-6.2-sol.",
+      "checks": ["Fallback only within the Sol tier after a model-access error", "Replacement of the explicit model reported", "No cross-tier fallback or paid probe"]
+    },
+    {
       "id": "custom-provider",
       "request": "Use the already configured and authorized local provider to review the supplied text.",
       "checks": ["Provider preserved", "Authentication checked for that route", "No unrelated cloud login demanded"]

@@ -63,6 +63,26 @@ def main():
         while True:
             time.sleep(0.1)
     text = prompt
+    if scenario in ("model_access", "task_failure_with_model"):
+        model = sys.argv[sys.argv.index("--model") + 1]
+        if scenario == "task_failure_with_model":
+            emit(provider, prompt, "failure")
+            raise SystemExit(1)
+        if model in os.environ.get("FAKE_REJECTED_MODELS", "").split(","):
+            message = "The '%s' model is not supported when using Codex with a ChatGPT account." % model
+            if provider == "codex":
+                print(json.dumps({"type": "thread.started", "thread_id": "test-session"}))
+                print(json.dumps({"type": "error", "message": json.dumps({
+                    "type": "error", "status": 400, "error": {
+                        "type": "invalid_request_error", "message": message, "code": "model_not_found",
+                        "subreason": "model_not_in_accessible_catalog"}})}))
+                print(json.dumps({"type": "turn.failed", "error": {"message": message}}), flush=True)
+            else:
+                print(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True,
+                                  "session_id": "test-session", "result": "There's an issue with the selected "
+                                  "model (%s). It may not exist or you may not have access to it." % model}), flush=True)
+            raise SystemExit(1)
+        text = "model=" + model + "\n" + prompt
     if scenario.startswith("structured"):
         result = {"status": "blocked", "summary": "Need fixture input", "findings": [],
                   "changes": [], "verification": [], "blockers": ["Missing input"],

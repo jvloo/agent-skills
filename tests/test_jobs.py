@@ -80,6 +80,29 @@ class JobTests(unittest.TestCase):
         path = self.root/'dispatches.jsonl'
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    def test_auto_model_is_pinned_for_resume(self):
+        cache = self.root/'models_cache.json'
+        cache.write_text(json.dumps({'models': [{'slug': 'gpt-6-sol'}, {'slug': 'gpt-5.6-sol'}, {'slug': 'gpt-6-astra'}]}))
+        name = 'codex-auto'
+        args = self.start_args('codex', name, self.prompt(name, marker='original'))
+        args[args.index('fixture-model')] = 'auto:sol'
+        args[args.index('--store'):args.index('--store')] = ['--models-cache', cache]
+        plan = json.loads(self.call('codex', 'plan', *args[1:args.index('--store')], '--structured').stdout)
+        self.assertEqual(plan['configuration']['model'], 'gpt-6-sol')
+        self.assertEqual(plan['configuration']['model_spec'], 'auto:sol')
+        self.call('codex', *args)
+        first = self.finished('codex', name)
+        # A newer catalog after launch must not change the resumed session's model.
+        cache.write_text(json.dumps({'models': [{'slug': 'gpt-7-sol'}, {'slug': 'gpt-6-sol'}]}))
+        self.call('codex', 'resume', first['job'], '--expected-state', first['expected_state'],
+                  '--prompt-file', self.prompt(name+'-next', answer='continue'))
+        self.finished('codex', name)
+        for dispatch in self.dispatches()[-2:]:
+            argv = dispatch['argv']
+            self.assertEqual(argv[argv.index('--model') + 1], 'gpt-6-sol')
+        bad = self.call('codex', 'plan', *args[1:args.index('--store')], '--model', 'auto:nova', ok=False)
+        self.assertEqual(bad.returncode, 64)
+
     def test_profile_rules_and_exact_resume(self):
         for provider in ('claude', 'codex'):
             with self.subTest(provider=provider):
