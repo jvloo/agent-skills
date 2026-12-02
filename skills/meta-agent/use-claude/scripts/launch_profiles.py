@@ -5,11 +5,24 @@ from pathlib import Path
 import subprocess
 import uuid
 
+import models
 from run_worker import InputError
 
 CODEX_DISABLED = ('apps', 'plugins', 'hooks', 'memories', 'multi_agent', 'browser_use',
                   'computer_use', 'image_generation', 'remote_plugin', 'shell_snapshot',
                   'skill_mcp_dependency_install', 'in_app_browser')
+
+
+def resolve_model(provider, spec, models_cache=None, available=()):
+    """Pin `auto:<tier>` to one available ID; exact IDs pass through unchanged."""
+    if not spec.startswith('auto:'):
+        return spec, None
+    catalog = models.list_available(provider, models_cache, list(available))
+    try:
+        resolved = models.resolve(spec, catalog['models'], provider)
+    except ValueError as error:
+        raise InputError(str(error)) from None
+    return resolved, {key: catalog[key] for key in ('source', 'stale', 'age_seconds')}
 
 def inspect_cli(config, resume=False):
     """Non-generating checks in the same cwd/auth context used for dispatch."""

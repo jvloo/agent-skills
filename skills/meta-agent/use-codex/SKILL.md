@@ -2,7 +2,7 @@
 name: use-codex
 description: Use when a user or workflow requests Codex as a local CLI worker for a second opinion, code review, implementation, or session continuation. Delegates bounded work and verifies the returned result.
 metadata:
-  version: "0.2.1"
+  version: "0.3.0"
 ---
 
 # Use Codex
@@ -19,6 +19,7 @@ Reviewing or installing this skill does not authorize a worker call.
    Worker controls do not grant authority or replace host containment.
 2. Choose model and effort by explicit choice, verified defaults, then justified adjustment.
    Retain a suitable established selection; consult guidance when selection or compatibility is unresolved.
+   Prefer `auto:<tier>`; fall back only to an older same-tier model on a model-access error, and report it.
 3. Supply a compact objective, done criteria, relevant evidence, permitted actions, output, limits,
    and stop conditions. Avoid the full conversation and prescribed second-opinion verdicts.
    Plain consultations need no elaborate template or schema unless the consumer requires one.
@@ -47,6 +48,7 @@ Per-dispatch authentication, changed-boundary checks, and acceptance verificatio
 |---|---|
 | Authentication route, permissions, workspace trust, or execution provenance | [Invocation safety](references/invocation-safety.md) |
 | Model/effort choice, compatibility, escalation, or billing route | [Model selection](references/model-selection.md) |
+| Model unavailable, tier resolution, fallback, or an outdated CLI | [Resolution and fallback](references/model-selection.md#resolution-and-fallback), [CLI version](references/invocation-safety.md#cli-version) |
 | Constructing CLI arguments, persistence flags, or interpreting completion | [Bounded workers](references/bounded-worker.md) |
 | Invoking or diagnosing the optional bounded runner | [Runner](references/runner.md) |
 | Setting up job journals, status/cancel/resume, or diagnosing uncertain recovery | [Recoverable jobs](references/jobs.md) |

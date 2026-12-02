@@ -172,6 +172,76 @@ class RunnerTests(unittest.TestCase):
             if child_file.exists() and is_running(int(child_file.read_text())):
                 os.kill(int(child_file.read_text()), signal.SIGKILL)
 
+    def launch_model(self, provider, spec, rejected, scenario="model_access", extra=()):
+        case = Path(tempfile.mkdtemp(dir=self.directory))
+        cache = case / "models_cache.json"
+        cache.write_text(json.dumps({"models": [{"slug": s} for s in (
+            "gpt-reserve", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol",
+            "gpt-5.6-terra", "gpt-5.6-luna", "codex-auto-review")]}))
+        args_file = case / "argv.json"
+        args_file.write_text(json.dumps([sys.executable, str(FIXTURE), scenario, provider,
+                                         str(case / "child.pid"), "--model", spec]))
+        out = case / "run"
+        cmd = [sys.executable, str(ROOT / f"skills/meta-agent/use-{provider}/scripts/run_worker.py"),
+               "--provider", provider, "--argv-file", str(args_file), "--cwd", str(case),
+               "--timeout", "10", "--output-dir", str(out), "--model", spec,
+               "--models-cache", str(cache), *extra]
+        env = dict(os.environ, FAKE_REJECTED_MODELS=",".join(rejected))
+        result = subprocess.run(cmd, input="same prompt", text=True, capture_output=True, timeout=30, env=env)
+        return result, json.loads(result.stdout), out
+
+    def test_auto_tier_resolves_before_launch(self):
+        result, record, out = self.launch_model("codex", "auto:sol", [])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((record["requested_model"], record["resolved_model"]), ("auto:sol", "gpt-6-sol"))
+        self.assertEqual(record["fallbacks"], [])
+        self.assertTrue((out / "result.txt").read_text().startswith("model=gpt-6-sol\n"))
+
+    def test_model_access_error_falls_back_within_tier(self):
+        result, record, out = self.launch_model("codex", "gpt-6.2-sol", ["gpt-6.2-sol"])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(record["resolved_model"], "gpt-6-sol")
+        self.assertEqual(record["fallbacks"], [{"model": "gpt-6.2-sol", "reason": "model_access_error"}])
+        self.assertTrue(record["explicit_model_replaced"])
+        self.assertEqual((out / "result.txt").read_text(), "model=gpt-6-sol\nsame prompt")
+        self.assertIn("model_not_found", (out / "stdout.gpt-6.2-sol.txt").read_text())
+
+    def test_auto_fallback_is_bounded_and_not_marked_explicit(self):
+        result, record, _ = self.launch_model("codex", "auto:sol", ["gpt-6-sol"])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(record["resolved_model"], "gpt-5.6-sol")
+        self.assertFalse(record["explicit_model_replaced"])
+        result, record, _ = self.launch_model("codex", "gpt-6.2-sol", ["gpt-6.2-sol", "gpt-6-sol"],
+                                              extra=("--max-fallbacks", "1"))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(record["resolved_model"], "gpt-6-sol")
+        self.assertEqual(len(record["fallbacks"]), 1)
+
+    def test_no_fallback_across_tiers_or_on_task_failure(self):
+        result, record, _ = self.launch_model("codex", "gpt-6-astra", ["gpt-6-astra"])
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((record["resolved_model"], record["fallbacks"]), ("gpt-6-astra", []))
+        result, record, _ = self.launch_model("codex", "gpt-6.2-sol", [], scenario="task_failure_with_model")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(record["fallbacks"], [])
+
+    def test_claude_access_error_falls_back(self):
+        result, record, _ = self.launch_model("claude", "claude-opus-5-5", ["claude-opus-5-5"],
+                                              extra=("--available-models", "claude-opus-5-5,claude-opus-5-1"))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(record["resolved_model"], "claude-opus-5-1")
+        self.assertTrue(record["explicit_model_replaced"])
+
+    def test_cli_version_check_never_blocks(self):
+        npm = self.directory / "npm"
+        npm.write_text("#!/bin/sh\nexit 1\n")
+        npm.chmod(0o700)
+        result, record, _ = self.launch_model("codex", "auto:sol", [],
+                                              extra=("--check-cli-version", "--npm", str(npm)))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIsNone(record["cli_version_check"]["cli_outdated"])
+        self.assertNotIn("cli_upgrade", record)
+
     def test_invalid_launch_does_not_overwrite_existing_output(self):
         out = self.directory / "existing"
         out.mkdir()

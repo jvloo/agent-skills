@@ -97,7 +97,7 @@ Both skill directories have the same layout:
 |---|---|
 | `SKILL.md` | Discovery, shared workflow, authority, and host integration. |
 | `references/invocation-safety.md` | Authentication, workspace, permissions, and prompt transport. |
-| `references/model-selection.md` | Shared selection policy and provider recommendations. |
+| `references/model-selection.md` | Shared selection policy, tier recommendations, and resolve/fallback order. |
 | `references/model-evidence.md` | Dated source evidence; read when changing routing or maintaining guidance. |
 | `references/bounded-worker.md` | Finite calls, limits, persistence, and result handling. |
 | `references/runner.md` | Optional helper usage, output contract, platform support, and cleanup limits. |
@@ -108,11 +108,12 @@ Both skill directories have the same layout:
 | `scripts/run_worker.py` | Literal prompt transport, private artifacts, deadlines, and completion validation. |
 | `scripts/jobs.py` | Atomic job journal, per-job supervision, leases, status, cancellation, and checked resume. |
 | `scripts/launch_profiles.py` | First-party consultation/edit profiles, authentication checks, and session evidence. |
+| `scripts/models.py` | Model tier resolution, same-tier fallback, access-error detection, and CLI version checks. |
 
 ## Versioning and checks
 
 Each skill is versioned independently in its `SKILL.md` `metadata.version`; both current skills
-are prepared at **0.2.1**. The root [changelog](CHANGELOG.md) records changes by skill and version.
+are prepared at **0.3.0**. The root [changelog](CHANGELOG.md) records changes by skill and version.
 Release tags use `<skill-name>/v<version>`, for example `use-claude/v0.1.0`. Category directories
 are organizational and have no version. See [release guidance](CONTRIBUTING.md#commits-and-releases).
 The worker-result protocol has a separate identity, `urn:jvloo:agent-skills:worker-result:1`;

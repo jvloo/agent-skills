@@ -16,7 +16,10 @@ the normal preflight. Codex retains normal temporary-directory support. These pr
 session state for exact resume and disable discovered customization where supported.
 
 Profiles currently support normal Claude first-party account login and Codex ChatGPT login.
-They require an explicit verified model; effort is optional. They check CLI help, version and
+They require an explicit verified model or `auto:<tier>`; effort is optional. A tier spec is
+resolved once at start (`--models-cache`, `--available-models`) and the resolved ID is pinned in
+the job record, so every resume uses the same model. Jobs do not fall back to another model
+mid-job; start a new job instead. They check CLI help, version and
 route-specific login before every dispatch, without a generating probe. Model entitlement and
 effective effort still need the [normal preflight](invocation-safety.md). Custom providers, API-key
 routes, hooks, or different tools use the raw runner with supervisor-verified arguments.

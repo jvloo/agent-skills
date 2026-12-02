@@ -2,7 +2,8 @@
 """Run one bounded CLI turn on Linux/macOS with Python 3.9+.
 
 The caller supplies and verifies authentication, capabilities, and the complete argv.
-This helper does not modify CLI flags or enforce sandbox/network/spending policy.
+This helper changes only the argv model (and a stepped-down effort) for `--model`
+resolution and same-tier fallback; it does not enforce sandbox/network/spending policy.
 It stops the owned POSIX process group, including children surviving its leader;
 new sessions and remote/detached provider work require a separate supervisor.
 
@@ -18,10 +19,13 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
+import models
 
-SKILL_VERSION = "0.2.1"
+
+SKILL_VERSION = "0.3.0"
 RESULT_PROTOCOL = "worker-result-v1"
 EXIT_CODES = {
     "succeeded": 0, "failed": 1, "incomplete": 2,
@@ -352,6 +356,78 @@ def execute(argv, cwd, timeout, prompt, out_path, err_path):
             signal.signal(signum, handler)
 
 
+def model_slots(argv):
+    """Positions of model values in argv: `--model X`, `-m X` or `--model=X`."""
+    slots = []
+    for index, item in enumerate(argv[1:], 1):
+        if item in ("--model", "-m") and index + 1 < len(argv):
+            slots.append((index + 1, ""))
+        elif item.startswith("--model="):
+            slots.append((index, "--model="))
+    return slots
+
+
+def set_model(argv, slot, model):
+    index, prefix = slot
+    argv[index] = prefix + model
+
+
+def set_effort(argv, provider, effort):
+    for index, item in enumerate(argv[:-1]):
+        if provider == "claude" and item == "--effort":
+            argv[index + 1] = effort
+            return True
+        if (provider == "codex" and item in ("-c", "--config")
+                and argv[index + 1].startswith("model_reasoning_effort=")):
+            argv[index + 1] = "model_reasoning_effort=" + json.dumps(effort)
+            return True
+    return False
+
+
+def plan_model(args, argv):
+    """Resolve the argv model spec; return the model record, its argv slot, and fallbacks."""
+    record = {"requested_model": args.model, "resolved_model": args.model, "fallbacks": [],
+              "explicit_model_replaced": False}
+    if args.model is None:
+        return record, None, []
+    slots = model_slots(argv)
+    if len(slots) != 1 or argv[slots[0][0]][len(slots[0][1]):] != args.model:
+        if args.model.startswith("auto:"):
+            raise InputError("argv must carry the --model auto:<tier> spec exactly once")
+        record["model_control"] = "metadata"
+        return record, None, []
+    supplied = [item.strip() for item in args.available_models.split(",") if item.strip()]
+    catalog = models.list_available(args.provider, args.models_cache, supplied)
+    record["model_catalog"] = {key: catalog[key] for key in ("source", "stale", "age_seconds")}
+    try:
+        resolved = models.resolve(args.model, catalog["models"], args.provider)
+    except ValueError as error:
+        raise InputError(str(error)) from None
+    set_model(argv, slots[0], resolved)
+    record["resolved_model"] = resolved
+    if args.effort:
+        effort, change = models.step_down_effort(args.effort, catalog.get("efforts", {}).get(resolved))
+        if change:
+            if not set_effort(argv, args.provider, effort):
+                raise InputError("requested effort is unsupported by the model and argv has no effort control")
+            record["effort_change"] = change
+    chain = models.fallback_chain(resolved, catalog["models"], args.provider)[:args.max_fallbacks]
+    return record, slots[0], chain
+
+
+def access_error(provider, out_path, err_path):
+    try:
+        events = events_from(out_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, OutputError):
+        events = []
+    if any(models.is_model_access_error(event, provider) for event in events):
+        return True
+    try:
+        return models.is_model_access_error(err_path.read_text(encoding="utf-8", errors="replace"), provider)
+    except OSError:
+        return False
+
+
 def arguments():
     parser = Parser(description=__doc__)
     parser.add_argument("--provider", required=True, choices=("claude", "codex"))
@@ -364,7 +440,15 @@ def arguments():
     parser.add_argument("--cli-version")
     parser.add_argument("--model")
     parser.add_argument("--effort")
+    parser.add_argument("--models-cache", type=Path)
+    parser.add_argument("--available-models", default="")
+    parser.add_argument("--max-fallbacks", type=int, default=2)
+    parser.add_argument("--check-cli-version", action="store_true")
+    parser.add_argument("--auto-upgrade", action="store_true")
+    parser.add_argument("--npm", default="npm")
     args = parser.parse_args()
+    if not 0 <= args.max_fallbacks <= 5:
+        raise InputError("--max-fallbacks must be 0..5")
     if os.name != "posix" or not (sys.platform == "darwin" or sys.platform.startswith("linux")):
         raise InputError("bounded process-group execution is supported only on Linux and macOS")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
@@ -412,6 +496,15 @@ def run():
         paths = {name: args.output_dir / filename for name, filename in (
             ("stdout", "stdout.txt"), ("stderr", "stderr.txt"), ("manifest", "run.json"),
         )}
+        record, slot, chain = plan_model(args, argv)
+        version_report = upgrade = None
+        if args.check_cli_version or args.auto_upgrade:
+            # Upgrades happen here, before launch, never while a worker runs.
+            version_report = models.cli_version_status(args.provider, argv[0], args.npm)
+            if args.auto_upgrade and version_report["cli_outdated"]:
+                upgrade = models.upgrade_cli(args.provider, args.npm)
+                if upgrade["succeeded"]:
+                    version_report = models.cli_version_status(args.provider, argv[0], args.npm)
         manifest = {
             "skill_version": SKILL_VERSION, "result_protocol": RESULT_PROTOCOL,
             "provider": args.provider, "cwd": str(args.cwd), "timeout_seconds": args.timeout,
@@ -420,9 +513,40 @@ def run():
             ) if value is not None},
             "task_status": None, "completion": False, "session_id": None,
             "usage": {}, "reported_models": [], "terminal_reason": None, "stop_reason": None,
+            **record,
         }
+        if version_report is not None:
+            manifest["cli_version_check"] = version_report
+        if upgrade is not None:
+            manifest["cli_upgrade"] = upgrade
         try:
-            manifest.update(execute(argv, str(args.cwd), args.timeout, prompt, paths["stdout"], paths["stderr"]))
+            source = prompt
+            if chain:
+                # Fallbacks resend the same prompt; keep it in an unlinked temporary file.
+                source = tempfile.TemporaryFile()
+                source.write(prompt.read())
+            started = time.monotonic()
+            for attempt in range(len(chain) + 1):
+                if chain:
+                    source.seek(0)
+                remaining = max(args.timeout - (time.monotonic() - started), 0.001)
+                outcome = execute(argv, str(args.cwd), remaining, source, paths["stdout"], paths["stderr"])
+                outcome["duration_seconds"] = round(time.monotonic() - started, 3)
+                manifest.update(outcome)
+                # Retry only a finished run that failed on model access, never a task failure.
+                if (attempt == len(chain) or outcome["runtime_status"] is not None
+                        or not access_error(args.provider, paths["stdout"], paths["stderr"])):
+                    break
+                failed = manifest["resolved_model"]
+                for key in ("stdout", "stderr"):
+                    paths[key + ":" + failed] = args.output_dir / ("%s.%s.txt" % (key, failed.replace("/", "_")))
+                    os.replace(paths[key], paths[key + ":" + failed])
+                manifest["fallbacks"].append({"model": failed, "reason": "model_access_error"})
+                set_model(argv, slot, chain[attempt])
+                manifest["resolved_model"] = chain[attempt]
+                manifest["explicit_model_replaced"] = not args.model.startswith("auto:")
+            if chain:
+                source.close()
         except InputError as error:
             manifest.update(runtime_status="failed", reason=str(error), exit_code=None,
                             duration_seconds=0, process_group_cleanup="not_needed")

@@ -30,6 +30,20 @@ Sources below were accessed on the snapshot date; they do not all display public
 | [Peter Steinberger, Shipping at Inference-Speed](https://steipete.me/posts/2025/shipping-at-inference-speed), 2025-12-28 | Kept a stable high-effort setting, found little benefit from xhigh, and sometimes finished sooner overall with a slower initial run that needed fewer corrections. | Measure time to accepted work and preserve a useful default. His older model choices and configuration are historical, not current launch instructions. |
 | [Addy Osmani, Loop Engineering](https://addyosmani.com/blog/loop-engineering/), 2026-06-07 | Describes his own implementation/review split and spending extra agent usage where another opinion helps. | Route by role and verification value. The report is practitioner experience, not a controlled model comparison or a reason for mandatory reviewer chains. |
 
+## Tier examples
+
+Dated IDs that [model selection](model-selection.md) tiers resolved to; examples, not launch values.
+
+| Date | Astra | Sol | Terra | Luna | Other |
+|---|---|---|---|---|---|
+| 2026-09-09 (routing table) | `gpt-6-astra` | `gpt-5.6-sol` | `gpt-5.6-terra` | `gpt-5.6-luna` | `gpt-5.3-codex-spark` |
+| 2026-12-01 (account cache) | `gpt-6-astra` | `gpt-6-sol`, `gpt-5.6-sol` | `gpt-5.6-terra` | `gpt-6-luna`, `gpt-5.6-luna` | `gpt-reserve`, `codex-auto-review` |
+
+On 2026-12-01, `codex-cli 0.155.1` rejected `gpt-6.2-sol` with `model_not_found` /
+`model_not_in_accessible_catalog` followed by `turn.failed`; upgrading to `0.172.0` fixed it.
+The configured default `gpt-6.1-sol` was absent from the account cache. Both cases motivated
+resolving by tier, same-tier fallback on access errors, and the CLI version check.
+
 ## Local compatibility evidence and limits
 
 The review inspected `codex-cli 0.153.4` help and `codex debug models --bundled` without generation.

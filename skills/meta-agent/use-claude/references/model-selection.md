@@ -30,13 +30,16 @@ do not add paid calibration probes or automatic model-selection loops.
 
 ## Provider recommendations
 
-| Assignment | Advisory model | Effort guidance |
+| Assignment | Advisory tier | Effort guidance |
 |---|---|---|
-| Ordinary implementation, tests, or focused review | `sonnet` | Supported default; higher supported effort for demonstrated gaps in diligence |
-| Bounded analysis with inexpensive validation | `sonnet` | Consider `medium` when lower cost justifies the tradeoff |
-| Architecture, ambiguous failures, or adversarial review | `opus` | Supported default; consider `xhigh` when more investigation or checking is justified |
-| Narrow extraction or supplied-text transformations | `haiku` | Omit effort unless the resolved model supports it; require cheap acceptance checks |
-| Hard sustained investigation or a large cohesive assignment | `fable` | Supported default; higher supported effort when difficulty and budget warrant it |
+| Ordinary implementation, tests, or focused review | `auto:sonnet` | Supported default; higher supported effort for demonstrated gaps in diligence |
+| Bounded analysis with inexpensive validation | `auto:sonnet` | Consider `medium` when lower cost justifies the tradeoff |
+| Architecture, ambiguous failures, or adversarial review | `auto:opus` | Supported default; consider `xhigh` when more investigation or checking is justified |
+| Narrow extraction or supplied-text transformations | `auto:haiku` | Omit effort unless the resolved model supports it; require cheap acceptance checks |
+| Hard sustained investigation or a large cohesive assignment | `auto:fable` | Supported default; higher supported effort when difficulty and budget warrant it |
+
+Tiers rank fable > opus > sonnet > haiku. A tier spec resolves to the newest supplied full ID in
+the tier, otherwise to its alias. Dated full IDs are examples in the [model evidence](model-evidence.md).
 
 Haiku and Fable are on-demand choices, not automatic fallbacks. Avoid Haiku for broad repository
 discovery or subtle correctness judgments. Length alone does not justify Fable. A reviewed Opus
@@ -48,6 +51,21 @@ available files or checks and premature stopping can suggest more effort. A subs
 despite adequate context and investigation can suggest a more capable model. These are diagnostic
 signals, not automatic retries. Give smaller children explicit inputs and acceptance checks; a
 strong parent's prompt does not guarantee that a smaller child can perform a difficult task.
+
+## Resolution and fallback
+
+1. Resolve: an `auto:<tier>` spec becomes the newest full ID in that tier from the verified list
+   the host supplies, or the tier alias when none is supplied. An exact ID or alias is launched as given.
+2. Fall back only on a model-access error (a not-found or invalid model, or "issue with the
+   selected model"): retry once per older full ID in the same tier, newest first, with a small
+   bound. Aliases are never fallbacks. Never retry a task, budget, or authentication failure this way.
+3. Never cross tiers. When the tier has no older available version, stop and report the gap.
+   A cross-tier change is a new selection decision for the user or the escalation rules below.
+
+When an exact requested model was replaced, report it as a fallback (`explicit_model_replaced`).
+The [runner](runner.md) and [recoverable jobs](jobs.md) implement these steps; a job pins its
+resolved model for every resume. An unknown model can also mean an outdated CLI: check it under
+[invocation safety](invocation-safety.md#cli-version).
 
 ## Compatibility and billing
 

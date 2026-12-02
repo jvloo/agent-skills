@@ -30,13 +30,16 @@ do not add paid calibration probes or automatic model-selection loops.
 
 ## Provider recommendations
 
-| Assignment | Advisory model | Effort guidance |
+| Assignment | Advisory tier | Effort guidance |
 |---|---|---|
-| Ordinary coding, repository scans, or focused review | `gpt-5.6-terra` | Supported default; `medium` is a balanced candidate, `high` for subtle logic or edge cases |
-| Complex, ambiguous implementation or synthesis | `gpt-5.6-sol` | Supported default; consider `medium` or `high` for additional planning or checking |
-| Hard sustained investigation or adversarial reasoning | `gpt-6-astra` | Supported default; consider `low` or `medium` when moving from Sol, then higher effort when justified |
-| Narrow extraction or repeatable transformations | `gpt-5.6-luna` | `low` or `medium`, with cheap acceptance checks |
-| Very short interactive iteration | `gpt-5.3-codex-spark` | On demand when available and its limitations fit the task |
+| Ordinary coding, repository scans, or focused review | `auto:terra` | Supported default; `medium` is a balanced candidate, `high` for subtle logic or edge cases |
+| Complex, ambiguous implementation or synthesis | `auto:sol` | Supported default; consider `medium` or `high` for additional planning or checking |
+| Hard sustained investigation or adversarial reasoning | `auto:astra` | Supported default; consider `low` or `medium` when moving from Sol, then higher effort when justified |
+| Narrow extraction or repeatable transformations | `auto:luna` | `low` or `medium`, with cheap acceptance checks |
+| Very short interactive iteration | Spark (exact ID) | On demand when available and its limitations fit the task |
+
+Tiers rank astra > sol > terra > luna. Dated IDs observed for each tier are examples in the
+[model evidence](model-evidence.md), not launch values.
 
 Use these OpenAI model IDs only with a provider that supports them. An explicitly selected local
 or custom provider needs its own catalog; do not switch providers to match the table.
@@ -44,6 +47,22 @@ Luna and Spark are on-demand choices, not automatic fallbacks for broad reposito
 Luna can handle a tightly scoped source lookup or a known flow with explicit evidence requirements;
 use Terra for broader exploration. Choose child models by their assigned work, not automatically
 by the parent's difficulty. A difficult review can warrant more effort than routine implementation.
+
+## Resolution and fallback
+
+1. Resolve: an `auto:<tier>` spec becomes the newest version of that tier in the account's model
+   cache (`models_cache.json` under the Codex home). An exact ID is launched as given. Treat a
+   cache older than 24 hours as stale and say so; it is evidence, not entitlement.
+2. Fall back only on a model-access error (`model_not_found`, `model_not_in_accessible_catalog`,
+   or "model is not supported"): retry once per older version in the same tier, newest first,
+   with a small bound. Never retry a task failure this way.
+3. Never cross tiers. When the tier has no older available version, stop and report the gap.
+   A cross-tier change is a new selection decision for the user or the escalation rules below.
+
+When an exact requested model was replaced, report it as a fallback (`explicit_model_replaced`).
+The [runner](runner.md) and [recoverable jobs](jobs.md) implement these steps; a job pins its
+resolved model for every resume. A model missing from the cache can also mean an outdated CLI:
+check it under [invocation safety](invocation-safety.md#cli-version).
 
 ## Compatibility and billing
 
